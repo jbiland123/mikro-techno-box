@@ -193,7 +193,7 @@ body.learn [data-learn].mapped::after{content:"";position:absolute;top:4px;right
     <div class="brand">
       <span class="led" id="midiLed" title="MIDI-Aktivität"></span>
       <div>
-        <h1>Mikro Techno Box <small style="font:12px var(--f-body);letter-spacing:0;text-transform:none;color:var(--dim)">Version 15</small></h1>
+        <h1>Mikro Techno Box <small style="font:12px var(--f-body);letter-spacing:0;text-transform:none;color:var(--dim)">Version 16</small></h1>
         <div class="midi" id="midiStatus">MIDI noch nicht aktiv</div>
         <label class="field" id="midiInWrap" hidden>Hört auf
           <select id="midiIn" aria-label="MIDI-Eingang"></select>
@@ -389,6 +389,7 @@ body.learn [data-learn].mapped::after{content:"";position:absolute;top:4px;right
   <div class="card">
     <h1>Mikro Techno Box</h1>
     <p>Browser dürfen erst nach einem Klick Ton abspielen. Danach fragt Chrome einmal, ob die Seite deine MIDI-Geräte nutzen darf: bitte erlauben.</p>
+    <p id="httpWarn" style="color:#ff8d80" hidden>Diese Seite läuft über http://. Der Browser sperrt darum MIDI und Mikrofon. <a id="httpsLink" style="color:inherit;font-weight:600">Mit https:// öffnen</a></p>
     <button class="tbtn" id="start">Ton und MIDI einschalten</button>
     <p style="font-size:12px">Funktioniert in Chrome, Edge oder Firefox. Safari unterstützt kein Web-MIDI.</p>
   </div>
@@ -588,7 +589,7 @@ const micGet=id=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:fa
 function micStop(){if(mic.stream){mic.stream.getTracks().forEach(t=>{t.onended=null;t.stop();});mic.src.disconnect();}mic.stream=mic.src=null;}
 async function micStart(id){
   if(!ctx||mic.busy)return;
-  if(!navigator.mediaDevices?.getUserMedia){micUi('Hier gesperrt. Bitte die heruntergeladene Datei öffnen.');return;}
+  if(!navigator.mediaDevices?.getUserMedia){micUi(isSecureContext?'Dieser Browser gibt das Mikrofon hier nicht frei':'Gesperrt, weil die Adresse mit http:// beginnt. Bitte mit https:// öffnen.');return;}
   mic.busy=true;let msg='';
   try{
     micStop();let st=await micGet(id);
@@ -905,7 +906,7 @@ setInterval(()=>{if(!ctx)return;const run=ctx.state==='running'&&ctx.currentTime
   put('#dTon',run?'Ton: läuft':'Ton: blockiert',run?'good':'bad');diag();},1000);
 async function initMidi(){
   const st=$('#midiStatus');
-  if(!navigator.requestMIDIAccess){st.textContent='Dieser Browser kann kein MIDI. Bitte die Datei in Chrome öffnen.';return;}
+  if(!navigator.requestMIDIAccess){st.textContent=isSecureContext?'Dieser Browser kann kein MIDI. Bitte Chrome, Edge oder Opera nehmen.':'MIDI ist gesperrt, weil die Adresse mit http:// beginnt. Bitte mit https:// öffnen.';return;}
   try{midi=await navigator.requestMIDIAccess({sysex:false});}catch(e){st.textContent='MIDI-Zugriff wurde abgelehnt. In den Seiteneinstellungen von Chrome erlauben.';return;}
   const sel=$('#midiIn');
   const bind=()=>{
@@ -940,7 +941,7 @@ function onMidi(e){
 let did='';const plog=[];
 function note(t){const last=plog[0];if(did.startsWith('Drehrad')&&last&&last.includes('→ Drehrad'))plog.shift();
   plog.unshift(new Date().toLocaleTimeString('de-CH')+'  '+t+'  → '+(did||'nichts'));if(plog.length>60)plog.pop();$('#plog').textContent=plog.slice(0,14).join('\n');}
-function report(){return 'TECHNOBOX-PROTOKOLL v15\n'+JSON.stringify({geraet:$('#midiIn').value,diag:$('#dMidi').textContent+' | '+$('#dTon').textContent,vol:+fx.vol.toFixed(2),filter:fx.filter,tab:bank,padNow,padBases,modus:arm,allesStumm:allMuted,solo:[...solo],stumm:mutes.flatMap((m,i)=>m?[i]:[]),rad:encCfg,map,code:store.get('code',null)})+'\n'+plog.join('\n');}
+function report(){return 'TECHNOBOX-PROTOKOLL v16\n'+JSON.stringify({geraet:$('#midiIn').value,diag:$('#dMidi').textContent+' | '+$('#dTon').textContent,vol:+fx.vol.toFixed(2),filter:fx.filter,tab:bank,padNow,padBases,modus:arm,allesStumm:allMuted,solo:[...solo],stumm:mutes.flatMap((m,i)=>m?[i]:[]),rad:encCfg,map,code:store.get('code',null)})+'\n'+plog.join('\n');}
 const held={};
 /* ---------- Assistent: alles einmal einlernen, am Schluss Code zum Weitergeben ---------- */
 let teach=null;
@@ -1116,7 +1117,8 @@ function wire(){
     const i=KEYS.indexOf(e.code);if(i>=0){e.preventDefault();keyHeld[e.code]=bank*16+i;hit(bank*16+i,0.9);}
   });
 }
-padsToBase();buildActs();wireTeach();wireGrid();wire();wheelUi();showBank(0);renderSlots();startLoop();
+padsToBase();buildActs();wireTeach();if(!isSecureContext){$('#httpWarn').hidden=false;$('#httpsLink').href='https://'+location.host+location.pathname+location.search;}
+wireGrid();wire();wheelUi();showBank(0);renderSlots();startLoop();
 </script>
 </body>
 </html>

@@ -300,13 +300,14 @@ function useStream(s,k){stream=s;kind=k;ac=ac||new AudioContext();ac.resume();if
 const RAW={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
 async function pc(){
   if(kind==='pc'){stopSrc();say('Ton vom PC ist aus.');return;}
-  if(!navigator.mediaDevices?.getDisplayMedia){say('Das geht hier nicht. Die Seite muss über https:// oder als Datei am Computer geöffnet sein.','bad');return;}
+  if(!navigator.mediaDevices?.getDisplayMedia){say(isSecureContext?'Dieser Browser kann den PC-Ton nicht aufnehmen. Bitte Chrome, Edge oder Opera am Computer nehmen.':'Gesperrt, weil die Adresse mit http:// beginnt. Bitte mit https:// öffnen.','bad');return;}
   try{const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:1},audio:{...RAW,suppressLocalAudioPlayback:false},systemAudio:'include',monitorTypeSurfaces:'include',selfBrowserSurface:'include'});
     if(!s.getAudioTracks().length){s.getTracks().forEach(t=>t.stop());say('Es kam kein Ton mit. Nochmals klicken, «Gesamter Bildschirm» wählen und unten «Systemaudio teilen» einschalten.','bad');return;}
     stopSrc();useStream(s,'pc');say('Verbunden mit dem Ton vom PC.','ok');
   }catch(e){say(e.name==='NotAllowedError'?'Abgebrochen oder vom Browser gesperrt. Ohne Freigabe hört das Visual den PC nicht.':'Fehler: '+e.message,'bad');}
 }
 async function micOn(id){
+  if(!navigator.mediaDevices?.getUserMedia){say(isSecureContext?'Dieser Browser gibt das Mikrofon nicht frei.':'Gesperrt, weil die Adresse mit http:// beginnt. Bitte mit https:// öffnen.','bad');return;}
   try{const s=await navigator.mediaDevices.getUserMedia({audio:{...RAW,...(id?{deviceId:{exact:id}}:{})}});stopSrc();useStream(s,'mic');
     const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput'),sel=$('#micDev');sel.textContent='';d.forEach((x,i)=>{const o=document.createElement('option');o.value=x.deviceId;o.textContent=x.label||'Mikrofon '+(i+1);sel.append(o);});
     sel.value=s.getAudioTracks()[0].getSettings().deviceId;say('Verbunden mit dem Mikrofon. Es hört, was im Raum läuft.','ok');ui();
