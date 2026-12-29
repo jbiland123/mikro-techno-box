@@ -193,7 +193,7 @@ body.learn [data-learn].mapped::after{content:"";position:absolute;top:4px;right
     <div class="brand">
       <span class="led" id="midiLed" title="MIDI-Aktivität"></span>
       <div>
-        <h1>Mikro Techno Box <small style="font:12px var(--f-body);letter-spacing:0;text-transform:none;color:var(--dim)">Version 16</small></h1>
+        <h1>Mikro Techno Box <small style="font:12px var(--f-body);letter-spacing:0;text-transform:none;color:var(--dim)">Version 17</small></h1>
         <div class="midi" id="midiStatus">MIDI noch nicht aktiv</div>
         <label class="field" id="midiInWrap" hidden>Hört auf
           <select id="midiIn" aria-label="MIDI-Eingang"></select>
@@ -941,7 +941,7 @@ function onMidi(e){
 let did='';const plog=[];
 function note(t){const last=plog[0];if(did.startsWith('Drehrad')&&last&&last.includes('→ Drehrad'))plog.shift();
   plog.unshift(new Date().toLocaleTimeString('de-CH')+'  '+t+'  → '+(did||'nichts'));if(plog.length>60)plog.pop();$('#plog').textContent=plog.slice(0,14).join('\n');}
-function report(){return 'TECHNOBOX-PROTOKOLL v16\n'+JSON.stringify({geraet:$('#midiIn').value,diag:$('#dMidi').textContent+' | '+$('#dTon').textContent,vol:+fx.vol.toFixed(2),filter:fx.filter,tab:bank,padNow,padBases,modus:arm,allesStumm:allMuted,solo:[...solo],stumm:mutes.flatMap((m,i)=>m?[i]:[]),rad:encCfg,map,code:store.get('code',null)})+'\n'+plog.join('\n');}
+function report(){return 'TECHNOBOX-PROTOKOLL v17\n'+JSON.stringify({geraet:$('#midiIn').value,diag:$('#dMidi').textContent+' | '+$('#dTon').textContent,vol:+fx.vol.toFixed(2),filter:fx.filter,tab:bank,padNow,padBases,modus:arm,allesStumm:allMuted,solo:[...solo],stumm:mutes.flatMap((m,i)=>m?[i]:[]),rad:encCfg,map,code:store.get('code',null)})+'\n'+plog.join('\n');}
 const held={};
 /* ---------- Assistent: alles einmal einlernen, am Schluss Code zum Weitergeben ---------- */
 let teach=null;

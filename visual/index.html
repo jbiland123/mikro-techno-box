@@ -36,7 +36,7 @@ kbd{background:var(--raise);border:1px solid var(--line);border-radius:4px;paddi
 <body>
 <canvas id="c" aria-label="Musik-Visual"></canvas>
 <div id="ui"><div class="box">
-  <div class="row"><h1>Techno Box Visual</h1><span id="box" class="dj" style="color:var(--dim)">Techno Box nicht verbunden</span>
+  <div class="row"><h1>Techno Box Visual</h1><span id="box" class="dj" style="color:var(--dim)">Kein Ton verbunden: Das ist nur die Demo</span>
     <label class="sp">Blitze <input type="range" id="flash" min="0" max="100" value="45"></label><button id="full">Vollbild</button></div>
   <div class="row dj"><span>Ton</span>
     <button id="srcPc" aria-pressed="false">Ton vom PC</button>
@@ -235,6 +235,7 @@ function analyse(freq,wave,sr,dt,now){
   for(const k in raw){const p=a.peak,floor={bass:.35,mid:.25,high:.14}[k];p[k]=Math.max(floor,raw[k],p[k]*Math.pow(.9,dt));a.lo[k]=Math.min(raw[k],a.lo[k]+(raw[k]-a.lo[k])*Math.min(1,dt*.5));
     const v=Math.pow(clamp((raw[k]-a.lo[k]*.9)/Math.max(floor*.55,p[k]-a.lo[k]*.9)),1.3);a[k]+=(v-a[k])*(v>a[k]?.7:.2);
   }
+  let pw=0;for(let k=1;k<freq.length;k+=3)pw=Math.max(pw,cal(freq[k]));hush=pw<.30?hush+dt:0;still+=((hush>.5?1:0)-still)*Math.min(1,dt*(hush>.5?2.5:14));
   det.run(freq,sr,dt,now);a.bass=Math.min(a.bass,det.gate);
   a.energy+=((a.bass+a.mid+a.high)/2.2-a.energy)*Math.min(1,dt*.7);
 }
@@ -291,9 +292,10 @@ function onKick(now,v,isDrop){lastKick=now;cnt.kick=cnt.kick+1&255;cnt.kv=v;a.ki
 }
 function onBreak(){if(auto)pick(CALM);if(rnd)mixCol();}
 /* Aktionen im Takt; hängen nur vom Zähler ab, darum sind sie bei allen Gästen gleich */
-function act(n,now){const z=((n*73)%97)/97;
+function act(n,now,remote){const z=((n*73)%97)/97;
   if(now-lastPump>.33){lastPump=now;pump=1;} // Helligkeit pumpt höchstens dreimal pro Sekunde
-  const w=Math.random()*6.28;sx=Math.cos(w);sy=Math.sin(w);
+  const w=z*6.28;sx=Math.cos(w);sy=Math.sin(w);
+  if(remote)return;
   if(n%4===0)spinV+=(z>.5?1:-1)*(.15+.35*punch)*(.6+z);
   if(punch>.4){if(n%64===32)kalOn=8;else if(kalOn>0)kalOn--;}else kalOn=0;}
 let sx=0,sy=0;
@@ -387,14 +389,21 @@ let last=performance.now()/1000,travel=0,spin=0,sm={filt:0,echo:0,haze:0};
    Zum Verbinden dient der öffentliche PeerJS-Server. Für einen eigenen: PEER_SERVER={host:'peer.example.ch',port:443,secure:true,path:'/'} */
 const PEER_SERVER=window.TECHNOBOX_PEER||null;
 const room='technobox-'+[...(location.host.replace(/^www\./,'')+location.pathname.replace(/index\.html$/,'').replace(/\/+$/,''))].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261).toString(36);
+const PV=2; // Version der Übertragung: DJ und Gäste müssen dieselbe haben
+let tAcc=0,still=0,hush=0;
 const net={col:[],cur:null,at:-9,prev:null,conns:new Set(),
+  wrong(){if(this.told)return;this.told=true;
+    try{const k='mtbv.reload',l=+sessionStorage.getItem(k)||0;if(Date.now()-l>60000){sessionStorage.setItem(k,Date.now());location.reload();return;}}catch(e){}
+    say('Der DJ und dieses Gerät haben verschiedene Versionen. Bitte beide Seiten neu laden (Strg + F5).','bad');},
   live(now){return !DJ&&this.cur&&now-this.at<2;},
-  pack(){const b=new Uint8Array(236),u=(x,m=255)=>Math.round(clamp(x)*m);b.set([1,scene,pal,u(a.bass),u(a.mid),u(a.high),u(a.energy),cnt.kick,u(cnt.kv),cnt.drop,u((sm.filt+1)/2),u(sm.echo),u(sm.haze),cnt.pad]);
-    cnt.last.forEach((p,i)=>b.set([p[0],u(p[1]),p[2]],14+i*3));for(let i=0;i<64;i++)b[26+i]=specB[i*2];for(let i=0;i<128;i++)b[90+i]=waveB[i*2];b[218]=u(punch/2);(rnd?rc:flat(PAL[pal])).forEach((v,i)=>{b[219+i]=u(v);});b[234]=Math.max(0,['voll','break','aufbau'].indexOf(det.sec));b[235]=u(det.build);return b;},
-  got(d){const b=new Uint8Array(d);if(b.length!==236||b[0]!==1)return;this.cur=b;this.at=performance.now()/1000;
+  pack(){const b=new Uint8Array(250),u=(x,m=255)=>Math.round(clamp(x)*m);b.set([PV,scene,pal,u(a.bass),u(a.mid),u(a.high),u(a.energy),cnt.kick,u(cnt.kv),cnt.drop,u((sm.filt+1)/2),u(sm.echo),u(sm.haze),cnt.pad]);
+    cnt.last.forEach((p,i)=>b.set([p[0],u(p[1]),p[2]],14+i*3));for(let i=0;i<64;i++)b[26+i]=specB[i*2];for(let i=0;i<128;i++)b[90+i]=waveB[i*2];b[218]=u(punch/2);(rnd?rc:flat(PAL[pal])).forEach((v,i)=>{b[219+i]=u(v);});b[234]=Math.max(0,['voll','break','aufbau'].indexOf(det.sec));b[235]=u(det.build);b[236]=kalOn;b[237]=u(still);const f=new DataView(b.buffer);f.setFloat32(238,tAcc);f.setFloat32(242,travel);f.setFloat32(246,spin);return b;},
+  got(d){const b=new Uint8Array(d);if(b.length!==250||b[0]!==PV){this.wrong();return;}this.cur=b;this.at=performance.now()/1000;
+    const F=new DataView(b.buffer,b.byteOffset),dT=F.getFloat32(238)-tAcc,dV=F.getFloat32(242)-travel,dS=F.getFloat32(246)-spin;
+    tAcc+=Math.abs(dT)>.4?dT:dT*.08;travel+=Math.abs(dV)>.8?dV:dV*.2;spin+=Math.abs(dS)>1?dS:dS*.2;kalOn=b[236];still=b[237]/255;
     const p=this.prev,now=this.at;if(p){
-      if(b[7]!==p[7]){a.kick=clamp(.6+b[8]/255*.45);a.kAge=0;act(b[7],now);flash(now,.35);}
-      if(b[9]!==p[9]){a.drop=1;kalOn=8;flash(now,1);}
+      if(b[7]!==p[7]){a.kick=clamp(.6+b[8]/255*.45);a.kAge=0;act(b[7],now,true);flash(now,.35);}
+      if(b[9]!==p[9]){a.drop=1;flash(now,1);}
       for(let k=Math.min(4,(b[13]-p[13])&255);k--;)hit(b[14+k*3],b[15+k*3]/255*1.5,b[16+k*3]);}
     this.prev=b;this.col=[...b.subarray(219)].map(v=>v/255);const S=b[1]%SCENES.length,P=b[2]%PAL.length;if(S!==scene||P!==pal){scene=S;pal=P;ui();}},
   apply(dt){const b=this.cur,e=Math.min(1,dt*22);a.bass+=(b[3]/255-a.bass)*e;a.mid+=(b[4]/255-a.mid)*e;a.high+=(b[5]/255-a.high)*e;a.energy=b[6]/255;punch=b[218]/127.5;this.col=[...b.subarray(219)].map(v=>v/255);
@@ -405,7 +414,7 @@ const net={col:[],cur:null,at:-9,prev:null,conns:new Set(),
 const newPeer=id=>{const o={...(PEER_SERVER||{}),debug:0};return id?new Peer(id,o):new Peer(o);};
 /* DJ: senden */
 let host=null,hostT;const smsg=(t,c='dim')=>{$('#shareMsg').textContent=t;$('#shareMsg').style.color=`var(--${c})`;};
-const count=()=>{const n=net.conns.size;smsg('Sendet live. '+(n===1?'1 Gerät schaut zu.':n+' Geräte schauen zu.'),'ok');};
+const count=()=>{const n=net.conns.size;smsg((stream||performance.now()/1000-boxAt<4?'Sendet live. ':'Sendet, aber nur die Demo: Klick noch auf «Ton vom PC». ')+(n===1?'1 Gerät schaut zu.':n+' Geräte schauen zu.'),'ok');};
 function share(){
   clearTimeout(hostT);if(host){const h=host;host=null;h.destroy();net.conns.clear();$('#share').setAttribute('aria-pressed',false);smsg('Senden ist aus.');return;}
   if(typeof Peer==='undefined'||location.protocol==='file:'){smsg('Das geht nur, wenn die Seite online ist, nicht als Datei auf dem PC.','bad');return;}
@@ -419,20 +428,22 @@ function startHost(){const h=host=newPeer(room);
     if(e.type==='unavailable-id')smsg('Es sendet schon jemand oder die letzte Verbindung läuft noch ab. Neuer Versuch …','bad');
     else if(net.conns.size)return;else smsg('Keine Verbindung zum Vermittlungsserver. Neuer Versuch …','bad');
     h.destroy();clearTimeout(hostT);hostT=setTimeout(()=>{if(host===h)startHost();},4000);});}
-$('#share').onclick=share;
+$('#share').onclick=share;setInterval(()=>{if(host&&host.open)count();},2000);
 /* Gast: zuschauen, verbindet sich selbst immer wieder */
 function watch(){
   if(typeof Peer==='undefined'){say('Die Übertragung ist hier nicht verfügbar.','bad');return;}
   const p=newPeer();let c=null,T;const again=s=>{clearTimeout(T);T=setTimeout(join,s*1000);};
   const join=()=>{if(p.destroyed)return;if(p.disconnected){p.reconnect();again(4);return;}if(c)c.close();const d=c=p.connect(room,{reliable:false,serialization:'raw'});again(12);
-    d.on('open',()=>{clearTimeout(T);say('Live mit dem DJ verbunden.','ok');});d.on('data',x=>{if(c===d&&x instanceof ArrayBuffer)net.got(x);});
+    let first=true;const take=x=>{if(c!==d)return;if(x instanceof Blob){x.arrayBuffer().then(take);return;}
+      if(ArrayBuffer.isView(x))x=x.buffer.slice(x.byteOffset,x.byteOffset+x.byteLength);if(!(x instanceof ArrayBuffer))return;
+      net.got(x);if(first&&net.cur){first=false;clearTimeout(T);say('Live mit dem DJ verbunden.','ok');}};
+    d.on('open',()=>{try{d.dataChannel.binaryType='arraybuffer';}catch(e){}if(first)say('Mit dem DJ verbunden, warte auf Daten …');});d.on('data',take);
     d.on('close',()=>{if(c===d){say('Warte auf den DJ. Solange läuft die Demo.');again(3);}});};
   p.on('open',join);p.on('error',e=>{if(e.type==='peer-unavailable')again(5+Math.random()*3);else if(p.destroyed)setTimeout(watch,8000);else again(8);});
   p.on('disconnected',()=>{if(!net.live(performance.now()/1000))again(4);});
   setInterval(()=>{if(c&&c.open&&net.cur&&performance.now()/1000-net.at>5){net.cur=net.prev=null;say('Warte auf den DJ. Solange läuft die Demo.');const x=c;c=null;x.close();again(1);}},2000);}
 if(DJ){const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'})));
-  w.onmessage=()=>{const now=performance.now()/1000;if(!host&&!stream)return;if(now-last>.15){const d=now-lastA;listen(now);a.kick*=Math.exp(-d*7);
-      const on=now-boxAt<4,e=Math.min(1,d*8);sm.filt+=((on?st.filter:0)-sm.filt)*e;sm.echo+=((on?st.delay:0)-sm.echo)*e;sm.haze+=((on?st.reverb:0)-sm.haze)*e;}
+  w.onmessage=()=>{const now=performance.now()/1000;if(!host&&!stream)return;if(now-last>.15){const d=now-lastA;move(now,clamp(d,.001,.2),listen(now));}
     if(net.conns.size){const b=net.pack().buffer;net.conns.forEach(c=>{const d=c.dataChannel;if(c.open&&d&&d.bufferedAmount<4000)try{c.send(b);}catch(e){}});}};}
 else setTimeout(watch,300);
 
@@ -446,32 +457,37 @@ function listen(now){ // Ton auswerten; läuft auch weiter, wenn das Fenster ver
   else if(live){wide=!!box.wide;analyse(box.f,box.w,box.sr,dt,now);}
   else if(!boxOn){wide=false;demo(now);analyse(dF,dW,48000,dt,now);}
   else{wide=false;analyse(dF.fill(0),dW.fill(128),48000,dt,now);}
-  if(DJ){const bt=boxOn?'Techno Box verbunden':'Techno Box nicht verbunden';if($('#box').textContent!==bt){$('#box').textContent=bt;$('#box').style.color=boxOn?'var(--ok)':'var(--dim)';}}
+  if(DJ){const src=stream?(still>.8?'Ton verbunden, gerade Stille':'Ton vom '+(kind==='mic'?'Mikrofon':'PC')+' läuft'):boxOn?(still>.8?'Techno Box verbunden, gerade Stille':'Techno Box läuft'):'Kein Ton verbunden: Das ist nur die Demo';const bt=src;if($('#box').textContent!==bt){$('#box').textContent=bt;$('#box').style.color=stream||boxOn?'var(--ok)':'var(--bad)';}}
   return boxOn;}
 let shown=-1,fade=1,calmK=0,bld=0,secTxt='';
 const DOSE=[1,1,.4,.5,1,1,.35,.7,.5,.9];let dose=1; // Laser und Türme wirken ruhiger besser
-function frame(ms){
-  const now=ms/1000,dt=clamp(now-last,.001,.1);last=now;size();
-  const boxOn=listen(now);
+/* Bewegung weiterrechnen; auch bei verdecktem Fenster, damit die Gäste nicht stehen bleiben */
+function move(now,dt,boxOn){
   a.kick*=Math.exp(-dt*6.5);pump*=Math.exp(-dt*4.2);a.kAge+=dt;a.drop*=Math.exp(-dt*1.4);fl*=Math.exp(-dt*9);deck.push*=Math.exp(-dt*3);spinV*=Math.exp(-dt*2.5);spin+=spinV*dt*6;
   if(shown!==scene){if(shown>=0&&a.drop<.8)fade=.05;shown=scene;}fade+=(1-fade)*Math.min(1,dt*3.2);
   const remote=net.live(now),mode=remote?net.cur[234]:['voll','break','aufbau'].indexOf(det.sec),bt=remote?net.cur[235]/255:det.build;
   calmK+=((mode?1:0)-calmK)*Math.min(1,dt*(mode?1.6:9));bld+=((mode?bt:0)-bld)*Math.min(1,dt*(mode?3:10));
   if(DJ){const t='Erkannt: '+{voll:'Beat',break:'Break',aufbau:'Aufbau'}[det.sec]+(det.per?', '+Math.round(60/det.per)+' BPM':'');if(t!==secTxt)$('#sec').textContent=secTxt=t;}
   dose+=(DOSE[scene]-dose)*Math.min(1,dt*6);const ps=punch*dose;
-  travel+=dt*(.1+.4*a.energy+.5*a.bass+(.6*dose+2.4*ps)*a.kick*(1-calmK*.6)+a.drop*4*dose+bld*bld*3.2)*(1-calmK*.45*(1-bld));
+  travel+=dt*(.1+.4*a.energy+.5*a.bass+(.6*dose+2.4*ps)*a.kick*(1-calmK*.6)+a.drop*4*dose+bld*bld*3.2)*(1-still*.95)*(1-calmK*.45*(1-bld));
   const e=Math.min(1,dt*8);sm.filt+=((boxOn?st.filter:0)-sm.filt)*e;sm.echo+=((boxOn?st.delay:0)-sm.echo)*e;sm.haze+=((boxOn?st.reverb:0)+deck.push*.5-sm.haze)*e;
+  tAcc+=dt*(1-still*.94);return ps;
+}
+function frame(ms){
+  const now=ms/1000,dt=clamp(now-last,.001,.1);last=now;size();
+  const boxOn=listen(now);
+  const ps=move(now,dt,boxOn);
   const tg=want(),mixX=ddjOn?(deck.x-.5)*.5:0;for(let i=0;i<15;i++)col[i]+=(tg[i]*(1+(i%3===0?mixX:i%3===2?-mixX:0))-col[i])*Math.min(1,dt*2.5);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,specT);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,1,gl.LUMINANCE,gl.UNSIGNED_BYTE,specB);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,waveT);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,1,gl.LUMINANCE,gl.UNSIGNED_BYTE,waveB);
   gl.activeTexture(gl.TEXTURE0);
-  const T=(now-t0)%3600+20;
+  const T=tAcc%3600+20;
   const set=o=>{gl.useProgram(o.p);const u=o.u,f=(k,v)=>u[k]&&gl.uniform1f(u[k],v);u.R&&gl.uniform2f(u.R,W,H);
     f('T',T);f('travel',travel%512);f('bass',a.bass);f('mid',a.mid);f('high',a.high);f('kick',Math.max(a.kick,bld*.22*(1+Math.sin(now*(6+bld*16)))));f('kAge',Math.min(a.kAge,9));f('energy',clamp(a.energy));f('drop',a.drop*dose);f('spin',spin);f('filt',sm.filt);f('echo',sm.echo);f('haze',sm.haze+calmK*.25+bld*.7);f('amp',ps);
     u.A&&gl.uniform3fv(u.A,col.slice(0,3));u.B&&gl.uniform3fv(u.B,col.slice(3,6));u.C&&gl.uniform3fv(u.C,col.slice(6,9));u.D1&&gl.uniform3fv(u.D1,col.slice(9,12));u.E1&&gl.uniform3fv(u.E1,col.slice(12,15));
     u.spec&&gl.uniform1i(u.spec,1);u.wave&&gl.uniform1i(u.wave,2);u.prev&&gl.uniform1i(u.prev,0);u.img&&gl.uniform1i(u.img,0);return f;};
   gl.viewport(0,0,W,H);gl.bindFramebuffer(gl.FRAMEBUFFER,fb[1].f);gl.bindTexture(gl.TEXTURE_2D,fb[0].t);set(progs[scene]);gl.drawArrays(gl.TRIANGLES,0,3);fb.reverse();
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,fb[0].t);const f=set(post);f('fl',fl);f('vol',fade*(1-calmK*.22*(1-bld)));f('pump',pump);f('kal',kalOn>0&&DOSE[scene]===1?1:0);const sk=a.kick*a.kick*.022*ps+a.drop*.012*dose+bld*bld*.0035;gl.uniform2f(post.u.shake,(sx||1)*sk*Math.cos(a.kAge*55),(sy||1)*sk*Math.cos(a.kAge*47));
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,fb[0].t);const f=set(post);f('fl',fl);f('vol',(1-still*.45)*fade*(1-calmK*.22*(1-bld)));f('pump',pump);f('kal',kalOn>0&&DOSE[scene]===1?1:0);const sk=a.kick*a.kick*.022*ps+a.drop*.012*dose+bld*bld*.0035;gl.uniform2f(post.u.shake,(sx||1)*sk*Math.cos(a.kAge*55),(sy||1)*sk*Math.cos(a.kAge*47));
   pads.forEach(p=>p.age+=dt*1.7);gl.uniform4fv(post.u.pad,pads.flatMap(p=>[p.x,p.y,p.age,p.v]));gl.uniform3fv(post.u.pc,pads.flatMap(p=>p.c));gl.drawArrays(gl.TRIANGLES,0,3);
   /* Auflösung an die Grafikkarte anpassen */
   if(dt>.024){slow++;fast=0;}else{fast++;slow=Math.max(0,slow-.5);}
@@ -479,7 +495,7 @@ function frame(ms){
   requestAnimationFrame(frame);
 }
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();setTimeout(()=>location.reload(),500);});
-window.__v={a,det,useStream,mixCol,get want(){return want().map(v=>+v.toFixed(2))},get kal(){return kalOn},set kal(v){kalOn=v},get pump(){return pump},get punch(){return punch},net,cnt,specB,get pal(){return pal},set pal(v){pal=v;ui();},pads,st,get scene(){return scene},set scene(v){scene=v;ui();},get scale(){return scale},set scale(v){scale=v}};
+window.__v={a,get tAcc(){return tAcc},get still(){return still},get travel(){return travel},get spin(){return spin},det,useStream,mixCol,get want(){return want().map(v=>+v.toFixed(2))},get kal(){return kalOn},set kal(v){kalOn=v},get pump(){return pump},get punch(){return punch},net,cnt,specB,get pal(){return pal},set pal(v){pal=v;ui();},pads,st,get scene(){return scene},set scene(v){scene=v;ui();},get scale(){return scale},set scale(v){scale=v}};
 ui();requestAnimationFrame(frame);
 }
 </script>
