@@ -9,7 +9,6 @@ Techno-Groovebox im Browser für die Maschine Mikro MK2, dazu ein Visual für Be
 | `index.html` | Techno Box: Pads, Sequencer, Effekte, eigene Sounds, Mikrofon |
 | `visual/?dj` | Visual mit allen Reglern, für den DJ |
 | `visual/` | Visual für Gäste, verbindet sich selbst mit dem DJ |
-| `visual/peerjs.min.js` | PeerJS 1.5.4 (MIT), stellt die Verbindung zu den Gästen her |
 
 ## Voraussetzungen
 
@@ -28,5 +27,5 @@ Techno-Groovebox im Browser für die Maschine Mikro MK2, dazu ein Visual für Be
 
 - Patterns, Belegung und eigene Sounds liegen nur im Browser des jeweiligen Geräts.
 - An Gäste gehen nur Pegel, Farben und Szenen, nie der Ton.
-- Zum Verbinden dient der öffentliche PeerJS-Server. Für einen eigenen `PEER_SERVER` in `visual/index.html` setzen.
+- Zum Verbinden dient PeerJS 1.5.4 (MIT, in `visual/index.html` eingebaut) mit dem öffentlichen PeerJS-Server. Für einen eigenen `PEER_SERVER` in `visual/index.html` setzen.
 - `?dj` ist kein Passwortschutz.
